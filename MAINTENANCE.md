@@ -9,7 +9,9 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0` y `v1.8.4` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6` y `v1.8.7` en origin.
+- **Lumen va en paridad**: `redmine-lumen` 1.8.7 lleva los mismos arreglos
+  (`parseCellDate`, MTTR, filas de grupo). Al cambiar algo acá, replicarlo allá.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
   `/usr/src/redmine/themes/redmine-modern-theme-mf-v7`.
 - **Pendiente inmediato**: deployar `v1.8.0` + el fix de tabs con el bloque de *Deploy* y
