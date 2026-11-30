@@ -51,6 +51,23 @@ Verificado contra el server real (`/issues`, 98 filas): 98/98 fechas parseadas, 
 **Sin probar**: el panel entero renderizado en la página (sólo se validó el parseo y el
 cálculo con el HTML real). Pendiente en el deploy.
 
+#### Corrección de alcance (v1.8.6)
+
+Lo anterior quedó **incompleto y no se notó al probar**: `parseCellDate` se definió
+dentro de `vzRenderAttn`, así que existía sólo en el closure de *Atención*. Las filas del
+panel andaban, pero el **MTTR** (en `safe('operacion')`) lanzaba
+`parseCellDate is not defined`, caía al `catch` y el chip quedaba en `—`.
+
+La verificación anterior probó el parser **extrayéndolo del archivo**, que reproduce el
+código pero no el ámbito — por eso pasó. Lección: para validar código que vive en
+closures distintos, hay que **ejecutar la página con la consola capturada**
+(`Page.addScriptToEvaluateOnNewDocument` + `console.error`), no sólo el fragmento.
+
+`parseCellDate`, `keyOf` y `pad2` viven ahora en el ámbito del módulo, junto a los demás
+helpers. `parseDate` (coloreado de vencimientos) delega en `parseCellDate` para no
+duplicar la lista de formatos.
+
+
 ### select2 (tags / multi-select) — v1.8.2
 
 `redmineup.css` incluye el tema por defecto de select2 con colores fijos: `background-color:
