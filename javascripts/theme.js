@@ -1797,8 +1797,11 @@ var RM_I18N = (function () {
 
       // Tiempo medio de cierre sobre las últimas 30 cerradas, leído del listado HTML
       // (columnas closed_on y created_on pedidas con c[]=), sin pasar por la API.
-      var mttrUrl = proj + '/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=%3D' +
-        '&v%5Bstatus_id%5D%5B%5D=c&sort=closed_on%3Adesc&per_page=30&c%5B%5D=closed_on&c%5B%5D=created_on';
+      // Ojo: con set_filter=1 + f[]/op[]/v[] Redmine ignora las c[]= y devuelve las
+      // columnas del query guardado (sin closed_on/created_on), así que el MTTR salía
+      // vacío. La forma status_id=... sí respeta las columnas pedidas.
+      var mttrUrl = proj + '/issues?set_filter=1&status_id=c' +
+        '&sort=closed_on%3Adesc&per_page=30&c%5B%5D=closed_on&c%5B%5D=created_on';
       fetch(mttrUrl, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(function (txt) {
