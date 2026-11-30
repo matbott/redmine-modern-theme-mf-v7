@@ -912,7 +912,7 @@ tr.group td, table.list tbody tr.group:hover td {
   background: var(--rm-surface-2);
   border-block-end: 1px solid var(--rm-border);
   color: var(--rm-muted);
-  font-size: .75rem;
+  font-size: 1rem;
 }
 /* One alignment rule for every list, headers included: text starts at the left,
    ids / dates / yes-no / counters stay centred (core), hours and numbers go right. */
