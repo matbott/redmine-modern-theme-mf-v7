@@ -5,11 +5,11 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
 ## Estado actual (2026-11-30)
 
 - Repo: `matbott/redmine-modern-theme-mf-v7`, rama `main`.
-- Último trabajo: **fix de fechas del panel Atención** (v1.8.4). Ver *Fechas del listado*
-  abajo.
+- Último trabajo: **custom fields fuera del theme** (v1.8.8). Ver *Custom fields del
+  proyecto fuera del theme* abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6` y `v1.8.7` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7` y `v1.8.8` en origin.
 - **Lumen va en paridad**: `redmine-lumen` 1.8.7 lleva los mismos arreglos
   (`parseCellDate`, MTTR, filas de grupo). Al cambiar algo acá, replicarlo allá.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
@@ -23,6 +23,26 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   Los pendientes de v1.7.7 / v1.7.8 (taskboard, CMS iframe, scroll horizontal, Help &
   Support, custom fields del Vistazo) ya fueron **validados contra el server real** — ver
   esa sección; solo resta el deploy.
+
+### Custom fields del proyecto fuera del theme — v1.8.8
+
+**Eliminada** la regla de `custom.css` que ocultaba custom fields en el issue details:
+
+```css
+body.controller-issues .issue.details .attribute[class*="text_cf"], … { display: none !important; }
+```
+
+Se había agregado en v1.7.7 para que los campos de *aviso* de los proyectos no se
+colaran en el Vistazo. El problema es que seleccionaba por **formato** de campo
+(`text_cf`, `date_cf`), no por campo: ocultaba **cualquier** campo de texto o de fecha
+en los issues, incluidos los legítimos. Se descubrió cuando un campo nuevo no aparecía.
+
+Era un tema puramente estético y muy particular de un proyecto, así que **no corresponde
+al theme**: se resuelve con una regla puntual en `view_customized` del plugin del
+proyecto, apuntando al campo concreto (`cf_<id>`), no al formato.
+
+Regla para el theme: **ocultar por formato de campo es siempre demasiado amplio.** Si
+hace falta esconder algo, `cf_<id>`.
 
 ### Fechas del listado — v1.8.4
 
@@ -154,10 +174,10 @@ vault de Hermes, nunca en el repo). Browser real, `getComputedStyle` + medición
 - El taskboard es `controller-rdb_taskboard`, ruta `/projects/<id>/rdb` (menú "Tablero").
 
 **Sin validar todavía**
-- La regla de custom fields (`text_cf` / `date_cf`) es **dormida**: la única instancia
-  tiene un solo campo, `int_cf cf_3` (label "numero"), que la regla no toca — correcto,
-  porque no es de mensaje ni de fecha. No hay datos para probarla. Las fechas nativas
-  (`start-date` / `due-date`) no son `_cf` y quedan intactas a propósito.
+- ~~La regla de custom fields (`text_cf` / `date_cf`) es **dormida**~~ — **ELIMINADA en
+  v1.8.8**, ver *Custom fields del proyecto fuera del theme*. Era un parche estético
+  demasiado amplio: el selector matcheaba por *formato* de campo, así que ocultaba
+  cualquier campo de texto o de fecha en el issue details, incluso los legítimos.
 
 ### Última sesión (2026-11-23, v1.8.0)
 
