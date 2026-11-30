@@ -1046,10 +1046,26 @@ var RM_I18N = (function () {
   }
   var nf = window.Intl ? new Intl.NumberFormat(lang === 'es' ? 'es' : 'en') : null;
   var nf1 = window.Intl ? new Intl.NumberFormat(lang === 'es' ? 'es' : 'en', { maximumFractionDigits: 1 }) : null;
+  /* ¿Este locale escribe el día antes que el mes? Se deduce con una fecha de día
+     > 12, donde el orden es inequívoco. Se usa para desambiguar fechas del HTML
+     del listado, que Redmine ya entrega formateadas (p. ej. 07/11/2026). */
+  var dayFirstCache = null, dayFirstDone = false;
+  function dayFirst() {
+    if (dayFirstDone) return dayFirstCache;
+    dayFirstDone = true;
+    try {
+      var f = new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit' });
+      var first = parseInt((f.format(new Date(2001, 11, 25)).match(/\d+/) || [])[0], 10);
+      if (first === 25) dayFirstCache = true;
+      else if (first === 12) dayFirstCache = false;
+    } catch (e) { dayFirstCache = null; }
+    return dayFirstCache;
+  }
   return {
     t: t,
     lang: lang,
     locale: locale,
+    dayFirst: dayFirst,
     num: function (n) { return nf ? nf.format(n) : String(n); },
     num1: function (n) { return nf1 ? nf1.format(n) : String(n); },
     date: function (d) { return d.toLocaleDateString(locale); }
@@ -1396,14 +1412,17 @@ var RM_I18N = (function () {
         var i = item.issue;
         var who = i.assigned_to ? i.assigned_to.name : RM_I18N.t('unassigned');
         var prio = i.priority ? i.priority.name : '';
-        var note = item.days != null
-          ? (item.days < 0 ? RM_I18N.t('agoDays', { n: Math.abs(item.days) })
-            : item.days === 0 ? RM_I18N.t('today') : RM_I18N.t('inDays', { n: item.days }))
-          : RM_I18N.t('agoDays', { n: item.since });
+        var note = '';
+        if (item.since != null) {
+          note = RM_I18N.t('agoDays', { n: item.since });
+        } else if (item.days != null) {
+          note = item.days < 0 ? RM_I18N.t('agoDays', { n: Math.abs(item.days) })
+            : item.days === 0 ? RM_I18N.t('today') : RM_I18N.t('inDays', { n: item.days });
+        }
         return '<li class="' + item.cls + '">' +
           '<a href="/issues/' + i.id + '">#' + i.id + ' ' + esc(i.subject) + '</a>' +
           '<span>' + esc(who) + ' \u00b7 ' + esc(prio) + '</span>' +
-          '<em>' + note + '</em></li>';
+          (note ? '<em>' + note + '</em>' : '') + '</li>';
       };
       var section = function (id, title, items, empty) {
         var body = items.length
@@ -1413,10 +1432,15 @@ var RM_I18N = (function () {
       };
 
       var dueDays = function (i) {
-        return Math.round((new Date(i.due_date + 'T00:00:00') - today) / DAY);
+        if (!i.due_date) return null;
+        var d = new Date(i.due_date + 'T00:00:00');
+        if (isNaN(d)) return null;
+        return Math.round((d - today) / DAY);
       };
       var staleDays = function (i) {
-        var d = new Date((i.updated_on || '').slice(0, 10) + 'T00:00:00');
+        if (!i.updated_on) return null;
+        var d = new Date(i.updated_on + 'T00:00:00');
+        if (isNaN(d)) return null;
         return Math.max(0, Math.round((today - d) / DAY));
       };
 
@@ -1451,9 +1475,48 @@ var RM_I18N = (function () {
         var td = tr.querySelector('td.' + cls);
         return td ? (td.textContent || '').trim() : '';
       };
-      var isoFromText = function (t) {
-        var m = (t || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-        return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+      /* Redmine renderiza las fechas del listado YA formateadas en el locale del
+         servidor (p. ej. "07/11/2026" o "11/13/2026 07:47 AM"), no en ISO como la
+         API. El orden día/mes es ambiguo a la vista, así que no se asume: se
+         prueban las dos variantes y gana la que, formateada con el locale de la
+         página, coincide con el texto de la celda. Devuelve 'YYYY-MM-DD' o '' si
+         ninguna valida. */
+      var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+      var keyOf = function (y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); };
+      /* Decide el orden de un texto "a/b/aaaa" comparando con lo que el locale
+         produce para ambos candidatos. El formateador rellena con ceros, así que
+         se compara por campos numéricos, no por cadena. */
+      var parseCellDate = function (t) {
+        t = (t || '').replace(/\s+/g, ' ').trim();
+        if (!t) return '';
+        // 1) ISO, que no es ambiguo.
+        var iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (iso) return keyOf(+iso[1], +iso[2], +iso[3]);
+
+        // 2) a/b/aaaa (con '/' o '.'), más aaaa al final; la hora se ignora.
+        var parts = t.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+        if (!parts) return '';
+        var x = +parts[1], y2 = +parts[2], year = +parts[3];
+
+        // Variantes válidas como fecha real (rechaza 31/02, 13/13, etc.).
+        var valid = [];
+        [[x, y2, true], [y2, x, false]].forEach(function (v) {
+          var d = v[0], m = v[1], dayFirst = v[2];
+          if (m < 1 || m > 12 || d < 1 || d > 31) return;
+          var dt = new Date(year, m - 1, d);
+          if (dt.getFullYear() !== year || dt.getMonth() !== m - 1 || dt.getDate() !== d) return;
+          valid.push({ key: keyOf(year, m, d), d: d, m: m, dayFirst: dayFirst });
+        });
+        if (!valid.length) return '';
+        if (valid.length === 1) return valid[0].key;
+
+        // Ambas son fechas posibles (el caso ambiguo): decide el locale.
+        var order = RM_I18N.dayFirst ? RM_I18N.dayFirst() : null;
+        if (order === null) return '';
+        for (var i = 0; i < valid.length; i++) {
+          if (valid[i].dayFirst === order) return valid[i].key;
+        }
+        return '';
       };
       // Convierte las filas del listado al mismo formato que consumía la API.
       var toItems = function (doc, withUpdated) {
@@ -1467,10 +1530,10 @@ var RM_I18N = (function () {
           var subj = cell ? (cell.textContent || '').replace(/^\s*#?\d+\s*/, '').trim() : '';
           var who = cellText(tr, 'assigned_to');
           var prio = cellText(tr, 'priority');
-          var item = { id: id ? id[1] : '', subject: subj, due_date: isoFromText(cellText(tr, 'due_date')) };
+          var item = { id: id ? id[1] : '', subject: subj, due_date: parseCellDate(cellText(tr, 'due_date')) };
           if (who) item.assigned_to = { name: who };
           if (prio) item.priority = { name: prio };
-          if (withUpdated) item.updated_on = isoFromText(cellText(tr, 'updated_on'));
+          if (withUpdated) item.updated_on = parseCellDate(cellText(tr, 'updated_on'));
           out.push(item);
         });
         return out;
@@ -1742,11 +1805,11 @@ var RM_I18N = (function () {
           var doc = new DOMParser().parseFromString(txt, 'text/html');
           var parseDate = function (cell) {
             if (!cell) return null;
-            var t = (cell.textContent || '').trim();
+            var t = (cell.textContent || '').replace(/\s+/g, ' ').trim();
             if (!t) return null;
-            var m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
-            if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
-            var d = new Date(t);
+            var iso = parseCellDate(t);
+            if (!iso) return null;
+            var d = new Date(iso + 'T00:00:00');
             return isNaN(d) ? null : d;
           };
           var days = [];
@@ -2007,14 +2070,25 @@ var RM_I18N = (function () {
       if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
       m = text.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
       if (!m) return null;
-      var a = +m[1], b = +m[2], y = +m[3], dayFirst;
-      if (a > 12) dayFirst = true;
-      else if (b > 12) dayFirst = false;
-      else {
-        var lang = (document.documentElement.lang || 'en').toLowerCase();
-        dayFirst = lang.indexOf('en-us') !== 0;
+      var a = +m[1], b = +m[2], y = +m[3];
+      // El orden día/mes no se adivina por el idioma: se valida contra el locale
+      // real de la página (un servidor "en" puede formatear 07/11 como mes/día).
+      var valid = [];
+      [[a, b, true], [b, a, false]].forEach(function (v) {
+        var d = v[0], mo = v[1], dayFirst = v[2];
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return;
+        var dt = new Date(y, mo - 1, d);
+        if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return;
+        valid.push({ dt: dt, dayFirst: dayFirst });
+      });
+      if (!valid.length) return null;
+      if (valid.length === 1) return valid[0].dt;
+      var order = RM_I18N.dayFirst ? RM_I18N.dayFirst() : null;
+      if (order === null) return valid[0].dt;
+      for (var i = 0; i < valid.length; i++) {
+        if (valid[i].dayFirst === order) return valid[i].dt;
       }
-      return new Date(y, (dayFirst ? b : a) - 1, dayFirst ? a : b);
+      return valid[0].dt;
     }
 
     function colorDueDates(conf) {

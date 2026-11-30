@@ -2,14 +2,14 @@
 
 Notas para retomar el trabajo sin tener que reconstruir el contexto.
 
-## Estado actual (2026-11-24)
+## Estado actual (2026-11-30)
 
 - Repo: `matbott/redmine-modern-theme-mf-v7`, rama `main`.
-- Último trabajo **sin commitear**: select2 del plugin RedmineUP llevado a tokens
-  (v1.8.3). Ver *select2 (tags / multi-select)* abajo.
+- Último trabajo: **fix de fechas del panel Atención** (v1.8.4). Ver *Fechas del listado*
+  abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8` y `v1.8.0` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0` y `v1.8.4` en origin.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
   `/usr/src/redmine/themes/redmine-modern-theme-mf-v7`.
 - **Pendiente inmediato**: deployar `v1.8.0` + el fix de tabs con el bloque de *Deploy* y
@@ -21,6 +21,35 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   Los pendientes de v1.7.7 / v1.7.8 (taskboard, CMS iframe, scroll horizontal, Help &
   Support, custom fields del Vistazo) ya fueron **validados contra el server real** — ver
   esa sección; solo resta el deploy.
+
+### Fechas del listado — v1.8.4
+
+v1.8.0 sacó la API JSON del Vistazo y el panel Atención pasó a leer las fechas del
+**HTML del listado**. Ahí Redmine las entrega **ya formateadas** (`07/11/2026`,
+`11/13/2026 07:47 AM`), no en ISO como la API. El `isoFromText` original sólo aceptaba
+`^(\d{4})-(\d{2})-(\d{2})`, así que no matcheaba, la fecha quedaba inválida y la resta
+daba `NaN`: cada fila mostraba **«en NaN d»** / **«hace NaN d»**. Los títulos
+(`Vencidas (2)`) seguían bien porque `vzTotal()` no toca fechas.
+
+Trampa: un servidor con `lang="en"` formatea **mes/día**, y la UI del theme puede salir
+en español. `07/11/2026` es ambiguo a la vista y equivocarse corre la fecha sin dar NaN.
+Por eso **no se adivina por idioma**: `parseCellDate()` valida las dos variantes como
+fechas reales (`31/02` se descarta), y si ambas son válidas consulta el orden de
+`Intl.DateTimeFormat` para el locale de la página (`RM_I18N.dayFirst()`, deducido con
+`25/12/2001`, donde el orden es inequívoco).
+
+Se unificaron los tres parsers de fecha del theme, que tenían el mismo error:
+`colorDueDates` (adivinaba por `lang`, y en `en` leía `07/11` como 7 de noviembre) y el
+del **MTTR** (`new Date(texto)` cruzaba meses). Los tres usan ahora `parseCellDate`.
+
+`dueDays()` / `staleDays()` devuelven `null` si la celda no trae fecha válida, y la fila
+**omite la nota** en lugar de imprimir `NaN`.
+
+Verificado contra el server real (`/issues`, 98 filas): 98/98 fechas parseadas, cero
+`NaN`, días coherentes (`due` de hoy → `0`). Casos límite: `31/02/2026` → vacío,
+`garbage` → vacío, `7/4/2026` → `2026-07-04` en `en` y `2026-04-07` en `es`.
+**Sin probar**: el panel entero renderizado en la página (sólo se validó el parseo y el
+cálculo con el HTML real). Pendiente en el deploy.
 
 ### select2 (tags / multi-select) — v1.8.2
 
