@@ -1948,7 +1948,7 @@ var RM_I18N = (function () {
   var root = document.documentElement;
   var KEY = 'rm-sidebar-width';
   var MIN = 180, MAX = 360;
-  var VERSION = '1.8.9';
+  var VERSION = '1.8.10';
 
   function storedWidth() {
     try {
