@@ -9,7 +9,7 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   proyecto fuera del theme* abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7` y `v1.8.8` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7`, `v1.8.8`, `v1.8.9` y `v1.8.10` en origin.
 - **Lumen va en paridad**: `redmine-lumen` 1.8.7 lleva los mismos arreglos
   (`parseCellDate`, MTTR, filas de grupo). Al cambiar algo acá, replicarlo allá.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
@@ -367,11 +367,16 @@ vault de Hermes, nunca en el repo). Browser real, `getComputedStyle` + medición
 
 ### Versionado
 
-- La versión visible está en `javascripts/theme.js`, bloque `LOCAL CUSTOMISATIONS —
-  sidebar width` (`var VERSION = '1.8.0'`).
-- Al publicar cambios: subir `VERSION`, commit, `git tag -a vX.Y.Z` y push del tag.
-- Se muestra al final del fieldset `#rm-layout` de **Mi cuenta** (sidebar position /
-  width), como `Modern Theme MF vX.Y.Z`.
+- **Dos** cosas llevan versión. Actualizar **ambas** o la pantalla miente:
+  1. `javascripts/theme.js`, bloque `LOCAL CUSTOMISATIONS — sidebar width`:
+     `var VERSION = '1.8.10';` ← **esta es la que se ve en pantalla**.
+  2. El tag de git (`git tag -a vX.Y.Z`) y la fila de tags de *Estado actual*.
+  Lumen, en cambio, declara `RM_THEME.version` al principio del archivo.
+- Se muestra al final del fieldset `#rm-layout` de **Mi cuenta** (`controller-my
+  action-account`), como `Modern Theme MF vX.Y.Z`.
+- Al publicar: subir `VERSION`, commit, `git tag -a vX.Y.Z` y push del tag.
+  **Verificar en `/my/account`** que el número visible coincide — es el chequeo que
+  faltó en 1.8.4–1.8.9 y dejó la pantalla en 1.8.3.
 
 ### Backlog acordado / ideas
 
