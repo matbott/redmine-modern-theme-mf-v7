@@ -350,9 +350,17 @@ table.issue-report tbody tr:hover td { background: color-mix(in srgb, var(--vz-a
 table.issue-report td.total a { font-weight: 700; }
 table.issue-report td, table.issue-report th { font-variant-numeric: tabular-nums; }
 table.issue-report td.vz-prog { white-space: nowrap; }
-.vz-prog-in { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.vz-prog-in .vz-bar { flex: none; width: 64px; }
-.vz-prog-in a, .vz-prog-in > span:last-child { min-width: 34px; text-align: right; }
+/* Barra + % de la columna «% cerradas». El bloque ocupa el ancho útil de la
+   celda y la barra absorbe el sobrante, así el % queda siempre en la misma
+   columna, pegado a su barra. Con justify-content la pareja flotaba dentro del
+   td (8px muertos a la izquierda, 12 a la derecha) y con space-evenly el % se
+   separaba de su barra según el ancho — peor. */
+.vz-prog-in { display: flex; align-items: center; gap: 8px; width: 100%; }
+.vz-prog-in .vz-bar { flex: 1 1 auto; }
+.vz-prog-in > a, .vz-prog-in > span:last-child {
+  flex: none; min-width: 34px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Barra de progreso (compartida) */
 .vz-bar {
