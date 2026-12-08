@@ -369,6 +369,37 @@ table.issue-report td.vz-prog { white-space: nowrap; }
 }
 .vz-bar span { display: block; height: 100%; border-radius: 99px; background: var(--vz-accent); }
 
+/* ---------- Resumen de filtros colapsados (listado de incidencias) ----------
+   Cuando el fieldset Filters está colapsado, una línea dice qué se está
+   filtrando y al hacer click lo vuelve a abrir. El estado se recuerda por
+   navegador. La lógica vive al final de theme.js. */
+.rm-filter-summary {
+  display: block;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--rm-muted);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.rm-filter-summary:hover { background: var(--rm-accent-soft); color: var(--rm-fg); }
+.rm-filter-summary[hidden] { display: none; }
+#filters > legend:focus-visible {
+  outline: 2px solid var(--rm-accent); outline-offset: 2px; border-radius: 6px;
+}
+/* Recordado como colapsado: oculto hasta que el script colapse el fieldset de core,
+   así no hay salto al cargar. */
+[data-rm-filters="collapsed"] .controller-issues.action-index #query_form fieldset#filters > div {
+  display: none;
+}
+
 /* ---------- Tiempo ---------- */
 .spent_time.box ul { list-style: none; margin: 0; padding: 0; }
 .spent_time.box li {

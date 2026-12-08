@@ -29,6 +29,10 @@
   }
   // Sidebar side (see initSidebarSettings) — desktop only, the CSS ignores it on mobile
   if (get('rm-sidebar-side') === 'right') root.setAttribute('data-sidebar', 'right');
+  // Issue filters remembered as collapsed (see the filters-summary block at the end):
+  // the CSS hides them before the first paint, and the script then collapses core's
+  // own fieldset so the page does not jump.
+  if (get('rm-filters-collapsed') === '1') root.setAttribute('data-rm-filters', 'collapsed');
 }());
 
 /* ── REST runs after DOM is ready ──────────────────────────── */
@@ -949,7 +953,9 @@ var RM_I18N = (function () {
     myStalled: 'Stalled +7 d',
     myHoursWeek: 'Hours this week',
     sidebarWidth: 'Sidebar width',
-    sidebarWidthHint: 'Between 180 and 360 px. Saved in this browser only.'
+    sidebarWidthHint: 'Between 180 and 360 px. Saved in this browser only.',
+    showFilters: 'Show filters',
+    noFilters: 'No filters selected',
   };
   var es = {
     attention: 'Atención',
@@ -1031,7 +1037,9 @@ var RM_I18N = (function () {
     myStalled: 'Estancadas +7 d',
     myHoursWeek: 'Horas esta semana',
     sidebarWidth: 'Ancho de la barra lateral',
-    sidebarWidthHint: 'Entre 180 y 360 px. Se guarda solo en este navegador.'
+    sidebarWidthHint: 'Entre 180 y 360 px. Se guarda solo en este navegador.',
+    showFilters: 'Mostrar filtros',
+    noFilters: 'Sin filtros seleccionados',
   };
   var tables = { en: en, es: es };
   var locale = document.documentElement.lang || 'en';
@@ -1948,7 +1956,7 @@ var RM_I18N = (function () {
   var root = document.documentElement;
   var KEY = 'rm-sidebar-width';
   var MIN = 180, MAX = 360;
-  var VERSION = '1.8.10';
+  var VERSION = '1.9.0';
 
   function storedWidth() {
     try {
@@ -3056,6 +3064,144 @@ var RM_I18N = (function () {
           box.innerHTML = '<li class="rh-empty">' + esc(T.noData) + '</li>';
         });
     })();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
+
+/* ============================================================
+   LOCAL CUSTOMISATIONS — issue list: collapsed filters summary
+   When the Filters fieldset is collapsed, a single line says what
+   is being filtered; clicking it reopens the filters. The state is
+   remembered per browser (localStorage, key rm-filters-collapsed).
+   Adapted from acosonic/redmine-modern-theme (MIT), branch redmine-7.
+   Styles live in stylesheets/custom.css.
+   ============================================================ */
+(function () {
+  var KEY = 'rm-filters-collapsed';
+
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  /* Operators that take no value (open, closed, any, none, today…): their summary is
+     just the field name plus the operator ("Estado: abierto"), so Redmine's own text. */
+  var NO_VALUE_OPS = ['o', 'c', '*', '!*', 't', 'ld', 'nd', 'w', 'lw', 'nw', 'l2w',
+    'm', 'lm', 'nm', 'y', '!p', '*o', '!o'];
+
+  function summaryText(table) {
+    var parts = [];
+    var rows = table.querySelectorAll('.filter');
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var cb = row.querySelector('.field input[type="checkbox"]');
+      var label = row.querySelector('.field label');
+      if (!cb || !cb.checked || !label) continue;
+      var name = (label.textContent || '').trim();
+      var op = row.querySelector('.operator select');
+      var opValue = op ? op.value : '=';
+      var opText = (op && op.selectedOptions && op.selectedOptions[0])
+        ? (op.selectedOptions[0].textContent || '').trim() : '';
+
+      var values = [];
+      var els = row.querySelectorAll('.values .value');
+      for (var v = 0; v < els.length; v++) {
+        var el = els[v];
+        if (el.disabled) continue;
+        if (el.tagName === 'SELECT') {
+          for (var o = 0; o < el.selectedOptions.length; o++) {
+            var t = (el.selectedOptions[o].textContent || '').trim();
+            if (t) values.push(t);
+          }
+        } else if (el.value) {
+          values.push(el.value);
+        }
+      }
+      if (values.length > 3) values = values.slice(0, 3).concat('+' + (values.length - 3));
+
+      var text;
+      if (NO_VALUE_OPS.indexOf(opValue) !== -1 || !values.length) {
+        if (!opText) continue;
+        text = name + ': ' + opText;
+      } else if (opValue === '=') {
+        text = name + ': ' + values.join(', ');
+      } else {
+        text = name + ' ' + opText + ' ' + values.join(', ');
+      }
+      parts.push(text);
+    }
+    return parts.length ? parts.join(' \u00b7 ') : RM_I18N.t('noFilters');
+  }
+
+  function start() {
+    var body = document.body;
+    if (!body.classList.contains('controller-issues') ||
+        !body.classList.contains('action-index')) return;
+
+    var fieldset = document.querySelector('#query_form fieldset#filters.collapsible');
+    if (!fieldset) return;
+    var legend = fieldset.querySelector('legend');
+    var content = fieldset.querySelector(':scope > div');
+    var table = fieldset.querySelector('#filters-table');
+    if (!legend || !content || !table) return;
+    if (typeof window.toggleFieldset !== 'function') return;
+    if (fieldset.querySelector('.rm-filter-summary')) return; // idempotent
+
+    if (!content.id) content.id = 'rm-filters-content';
+    var collapsed = function () { return fieldset.classList.contains('collapsed'); };
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rm-filter-summary';
+    btn.setAttribute('aria-controls', content.id);
+    btn.title = RM_I18N.t('showFilters');
+    fieldset.insertBefore(btn, content);
+
+    legend.setAttribute('role', 'button');
+    legend.setAttribute('tabindex', '0');
+    legend.setAttribute('aria-controls', content.id);
+
+    var sync = function () {
+      var c = collapsed();
+      legend.setAttribute('aria-expanded', c ? 'false' : 'true');
+      btn.setAttribute('aria-expanded', c ? 'false' : 'true');
+      btn.hidden = !c;
+      if (c) btn.textContent = summaryText(table);
+    };
+
+    /* Let the CSS go first: core's toggle is jQuery's .toggle(), which *shows* a
+       block the stylesheet is hiding. Then apply the remembered state through
+       core's own toggle, in the same task, so nothing is painted in between. */
+    document.documentElement.removeAttribute('data-rm-filters');
+    var stored = get(KEY);
+    if ((stored === '1' && !collapsed()) || (stored === '0' && collapsed())) {
+      window.toggleFieldset(legend);
+    }
+    sync();
+
+    /* Core builds the filter rows in its own ready handler and adds or removes
+       rows later, so the summary is re-read when this table changes. */
+    if (window.MutationObserver) {
+      new MutationObserver(function () { if (collapsed()) sync(); })
+        .observe(table, { childList: true });
+    }
+
+    legend.addEventListener('click', function () {
+      set(KEY, collapsed() ? '1' : '0');
+      sync();
+    });
+    legend.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      legend.click();
+    });
+    btn.addEventListener('click', function () {
+      legend.click();
+      legend.focus();
+    });
   }
 
   if (document.readyState === 'loading') {

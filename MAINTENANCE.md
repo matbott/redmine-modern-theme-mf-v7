@@ -5,11 +5,11 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
 ## Estado actual (2026-11-30)
 
 - Repo: `matbott/redmine-modern-theme-mf-v7`, rama `main`.
-- Último trabajo: **custom fields fuera del theme** (v1.8.8). Ver *Custom fields del
-  proyecto fuera del theme* abajo.
+- Último trabajo: **resumen de filtros colapsados** (v1.9.0). Ver *Resumen de filtros
+  colapsados* abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7`, `v1.8.8`, `v1.8.9` y `v1.8.10` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7`, `v1.8.8`, `v1.8.9`, `v1.8.10` y `v1.9.0` en origin.
 - **Lumen va en paridad**: `redmine-lumen` 1.8.7 lleva los mismos arreglos
   (`parseCellDate`, MTTR, filas de grupo). Al cambiar algo acá, replicarlo allá.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
@@ -23,6 +23,32 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   Los pendientes de v1.7.7 / v1.7.8 (taskboard, CMS iframe, scroll horizontal, Help &
   Support, custom fields del Vistazo) ya fueron **validados contra el server real** — ver
   esa sección; solo resta el deploy.
+
+### Resumen de filtros colapsados — v1.9.0
+
+Adaptado de `acosonic/redmine-modern-theme` (MIT), rama `redmine-7` (`initFilterSummary`).
+
+Con el fieldset *Filtros* colapsado, una línea dice qué se está filtrando
+(`Estado: abierta · Tipo: Errores · Prioridad: Normal`) y al hacer click lo reabre.
+El estado se recuerda por navegador (`localStorage`, clave `rm-filters-collapsed`).
+
+Trampas que traía el original y se mantienen resueltas:
+
+- El `toggleFieldset` de core usa `.toggle()` de jQuery, que **muestra** lo que un CSS
+  oculta. Por eso el early script pone `data-rm-filters="collapsed"` antes del primer
+  paint (el CSS esconde el contenido, sin salto) y luego el bloque aplica el estado
+  recordado **con la función de core**, en la misma tarea.
+- Core arma las filas de filtros en su propio ready y las agrega/quita después, así que
+  el resumen se relee con un `MutationObserver` sobre `#filters-table`.
+- El resumen se recalcula al colapsar, no al marcar un filtro (igual que el original):
+  el usuario marca y después colapsa.
+
+Textos en ES/EN vía `RM_I18N` (`showFilters`, `noFilters`) — el original los tenía
+hardcodeados en inglés.
+
+Verificado en el server real: resumen con 3 filtros, ciclo colapsar/expandir, click en el
+resumen, Enter sobre el `legend`, ARIA (`aria-expanded`, `aria-controls`), y el caso sin
+filtros ("Sin filtros seleccionados").
 
 ### Custom fields del proyecto fuera del theme — v1.8.8
 
