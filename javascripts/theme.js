@@ -1166,6 +1166,52 @@ var RM_I18N = (function () {
     document.body.style.setProperty('--vz-on-accent', lum > 160 ? '#111' : '#fff');
   }
 
+  // Shared helpers for the operational stats (chips, stalled, settings).
+  var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  /* Redmine renderiza las fechas del listado YA formateadas en el locale del
+     servidor (p. ej. "07/11/2026" o "11/13/2026 07:47 AM"), no en ISO como la
+     API. El orden día/mes es ambiguo a la vista, así que no se asume: se
+     prueban las dos variantes y gana la que, formateada con el locale de la
+     página, coincide con el texto de la celda. Devuelve 'YYYY-MM-DD' o '' si
+     ninguna valida. Vive en el ámbito del módulo porque lo usan Atención,
+     el MTTR y el coloreado de vencimientos. */
+  var keyOf = function (y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); };
+  var parseCellDate = function (t) {
+    t = (t || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    // 1) ISO, que no es ambiguo.
+    var iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (iso) return keyOf(+iso[1], +iso[2], +iso[3]);
+
+    // 2) a/b/aaaa (con '/' o '.'), más aaaa al final; la hora se ignora.
+    var parts = t.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+    if (!parts) return '';
+    var x = +parts[1], y2 = +parts[2], year = +parts[3];
+
+    // Variantes válidas como fecha real (rechaza 31/02, 13/13, etc.).
+    var valid = [];
+    [[x, y2, true], [y2, x, false]].forEach(function (v) {
+      var d = v[0], m = v[1], dayFirst = v[2];
+      if (m < 1 || m > 12 || d < 1 || d > 31) return;
+      var dt = new Date(year, m - 1, d);
+      if (dt.getFullYear() !== year || dt.getMonth() !== m - 1 || dt.getDate() !== d) return;
+      valid.push({ key: keyOf(year, m, d), d: d, m: m, dayFirst: dayFirst });
+    });
+    if (!valid.length) return '';
+    if (valid.length === 1) return valid[0].key;
+
+    // Ambas son fechas posibles (el caso ambiguo): decide el locale.
+    var order = RM_I18N.dayFirst ? RM_I18N.dayFirst() : null;
+    if (order === null) return '';
+    for (var i = 0; i < valid.length; i++) {
+      if (valid[i].dayFirst === order) return valid[i].key;
+    }
+    return '';
+  };
+  // El coloreado de vencimientos del listado (otro IIFE, más abajo) necesita el mismo
+  // parser: se comparte por un global del theme en vez de duplicar la lógica.
+  window.rmParseCellDate = parseCellDate;
+
   function init() {
     if (!$('body').is('.controller-projects.action-show')) {
       return;
@@ -1199,48 +1245,6 @@ var RM_I18N = (function () {
       plus: '<path d="M12 5v14M5 12h14"/>'
     };
 
-    // Shared helpers for the operational stats (chips, stalled, settings).
-    var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
-    /* Redmine renderiza las fechas del listado YA formateadas en el locale del
-       servidor (p. ej. "07/11/2026" o "11/13/2026 07:47 AM"), no en ISO como la
-       API. El orden día/mes es ambiguo a la vista, así que no se asume: se
-       prueban las dos variantes y gana la que, formateada con el locale de la
-       página, coincide con el texto de la celda. Devuelve 'YYYY-MM-DD' o '' si
-       ninguna valida. Vive en el ámbito del módulo porque lo usan Atención,
-       el MTTR y el coloreado de vencimientos. */
-    var keyOf = function (y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); };
-    var parseCellDate = function (t) {
-      t = (t || '').replace(/\s+/g, ' ').trim();
-      if (!t) return '';
-      // 1) ISO, que no es ambiguo.
-      var iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-      if (iso) return keyOf(+iso[1], +iso[2], +iso[3]);
-
-      // 2) a/b/aaaa (con '/' o '.'), más aaaa al final; la hora se ignora.
-      var parts = t.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
-      if (!parts) return '';
-      var x = +parts[1], y2 = +parts[2], year = +parts[3];
-
-      // Variantes válidas como fecha real (rechaza 31/02, 13/13, etc.).
-      var valid = [];
-      [[x, y2, true], [y2, x, false]].forEach(function (v) {
-        var d = v[0], m = v[1], dayFirst = v[2];
-        if (m < 1 || m > 12 || d < 1 || d > 31) return;
-        var dt = new Date(year, m - 1, d);
-        if (dt.getFullYear() !== year || dt.getMonth() !== m - 1 || dt.getDate() !== d) return;
-        valid.push({ key: keyOf(year, m, d), d: d, m: m, dayFirst: dayFirst });
-      });
-      if (!valid.length) return '';
-      if (valid.length === 1) return valid[0].key;
-
-      // Ambas son fechas posibles (el caso ambiguo): decide el locale.
-      var order = RM_I18N.dayFirst ? RM_I18N.dayFirst() : null;
-      if (order === null) return '';
-      for (var i = 0; i < valid.length; i++) {
-        if (valid[i].dayFirst === order) return valid[i].key;
-      }
-      return '';
-    };
     var isoDay = function (d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
     var daysAgo = function (n) { return isoDay(new Date(Date.now() - n * 864e5)); };
     var queryUrl = function (filters) {
@@ -1956,7 +1960,7 @@ var RM_I18N = (function () {
   var root = document.documentElement;
   var KEY = 'rm-sidebar-width';
   var MIN = 180, MAX = 360;
-  var VERSION = '1.9.0';
+  var VERSION = '1.9.1';
 
   function storedWidth() {
     try {
@@ -2073,9 +2077,17 @@ var RM_I18N = (function () {
       });
     };
 
+    /* Fechas del listado. El parser (parseCellDate) vive en el IIFE del Vistazo y se
+       comparte por window.rmParseCellDate; si por lo que sea no estuviera, se usa una
+       copia mínima ISO para no perder el coloreado. */
     function parseDate(text) {
-      var iso = parseCellDate(text);
-      if (!iso) return null;
+      text = String(text || '').replace(/\s+/g, ' ').trim();
+      var iso = window.rmParseCellDate ? window.rmParseCellDate(text) : '';
+      if (!iso) {
+        var m0 = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (!m0) return null;
+        iso = m0[1] + '-' + m0[2] + '-' + m0[3];
+      }
       var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
     }

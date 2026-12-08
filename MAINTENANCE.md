@@ -5,11 +5,11 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
 ## Estado actual (2026-11-30)
 
 - Repo: `matbott/redmine-modern-theme-mf-v7`, rama `main`.
-- Último trabajo: **resumen de filtros colapsados** (v1.9.0). Ver *Resumen de filtros
-  colapsados* abajo.
+- Último trabajo: **tarjetas KPI con consultas con fechas** (v1.9.1). Ver *Tarjetas KPI
+  sin pintar con consultas que traen fechas* abajo.
 - Estado del repo: `main` limpio, tags `v1.2.4`, `v1.2.5`, `v1.3.0`, `v1.3.1`,
   `v1.4.0`, `v1.5.0`, `v1.5.1`, `v1.6.0`, `v1.7.0`, `v1.7.1`, `v1.7.2`, `v1.7.3`, `v1.7.4`, `v1.7.5`,
-  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7`, `v1.8.8`, `v1.8.9`, `v1.8.10` y `v1.9.0` en origin.
+  `v1.7.6`, `v1.7.7`, `v1.7.8`, `v1.8.0`, `v1.8.4`, `v1.8.5`, `v1.8.6`, `v1.8.7`, `v1.8.8`, `v1.8.9`, `v1.8.10`, `v1.9.0` y `v1.9.1` en origin.
 - **Lumen va en paridad**: `redmine-lumen` 1.8.7 lleva los mismos arreglos
   (`parseCellDate`, MTTR, filas de grupo). Al cambiar algo acá, replicarlo allá.
 - Server: Redmine **7.0.3**, container `redmine-redmine-1`, theme instalado en
@@ -23,6 +23,43 @@ Notas para retomar el trabajo sin tener que reconstruir el contexto.
   Los pendientes de v1.7.7 / v1.7.8 (taskboard, CMS iframe, scroll horizontal, Help &
   Support, custom fields del Vistazo) ya fueron **validados contra el server real** — ver
   esa sección; solo resta el deploy.
+
+### Tarjetas KPI sin pintar con consultas que traen fechas — v1.9.1
+
+Síntoma: en el listado de incidencias, con **una consulta guardada que incluye la columna
+*Due date*** (`query_id=9`, "prueba1"), no aparecían las tarjetas por tracker. Con la vista
+por defecto sí. Sólo pasaba con esa consulta.
+
+Causa: **otra vez el alcance de `parseCellDate`**. El bloque de tarjetas KPI llama a
+`colorDueDates()` antes del fetch, y éste usa `parseDate()` → `parseCellDate()`. Pero
+`parseCellDate` vivía dentro de `init()` del IIFE del Vistazo, que **sale enseguida** si la
+página no es el overview del proyecto — y el listado no lo es. Resultado:
+
+```
+Uncaught ReferenceError: parseCellDate is not defined  (theme.js:2077)
+```
+
+La excepción cortaba `start()` antes del `fetch` del reporte → cero tarjetas. Y sólo se
+disparaba cuando había `td.due_date` en la tabla, es decir, cuando la consulta incluía esa
+columna: por eso dependía de la query.
+
+Arreglo:
+
+- `parseCellDate` y su export a `window.rmParseCellDate` se movieron **al ámbito del IIFE,
+  fuera de `init()`**, así se definen en cualquier página.
+- `parseDate` del bloque KPI usa `window.rmParseCellDate` y, si no estuviera, cae a un
+  parseo ISO mínimo para no perder el coloreado.
+
+Efecto colateral corregido: el **coloreado de vencimientos del listado nunca había
+funcionado** (mismo `ReferenceError`, silenciado por el `safe()` del bloque). Ahora colorea
+las filas vencidas / por vencer.
+
+Verificado con `query_id=9`: 5 tarjetas (Tareas 15, Errores 7, Soporte 5, Virtuales 4,
+Total 31), 22 de 25 fechas coloreadas y sin errores en consola.
+
+**Lección:** cualquier función usada desde más de un IIFE tiene que vivir en un ámbito
+común y definirse **antes** del primer IIFE que la usa, no dentro de un `init()` con guard
+de página.
 
 ### Resumen de filtros colapsados — v1.9.0
 
